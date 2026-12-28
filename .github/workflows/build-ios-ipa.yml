@@ -2,6 +2,16 @@ name: Build iOS IPA (CuanTopia)
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'GitHub macOS runner'
+        required: false
+        default: 'macos-15'
+        type: choice
+        options:
+          - macos-15
+          - macos-14
+          - macos-latest
   push:
     branches: [main, master]
     paths-ignore:
@@ -13,7 +23,7 @@ permissions:
 jobs:
   build-ios-ipa:
     name: Build Unsigned CuanTopia.ipa
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15' }}
 
     steps:
       - name: Checkout repository
