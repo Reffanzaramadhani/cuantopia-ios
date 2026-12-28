@@ -1,0 +1,228 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #004395;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #1e5bb8;
+  --color-on-primary-container: #c9d8ff;
+  --color-secondary: #a63b00;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #ff793f;
+  --color-on-secondary-container: #652100;
+  --color-tertiary: #304f00;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #416900;
+  --color-on-tertiary-container: #b4e871;
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+  --color-surface: #f9f9ff;
+  --color-surface-lowest: #ffffff;
+  --color-surface-low: #f3f3fb;
+  --color-surface-container: #ededf6;
+  --color-surface-high: #e7e7f0;
+  --color-surface-variant: #dfe2f1;
+  --color-on-surface: #191b21;
+  --color-on-surface-variant: #424752;
+  --color-outline: #737783;
+  --color-outline-variant: #c3c6d4;
+  --color-hero: #004395;
+  --color-hero-elevated: #1a56b0;
+  --color-on-hero: #ffffff;
+  --color-on-hero-muted: #d6e4ff;
+  --color-hero-bar: #ff8a54;
+}
+
+.dark {
+  --color-primary: #8ab4ff;
+  --color-on-primary: #061d45;
+  --color-primary-container: #1d3b6e;
+  --color-on-primary-container: #d6e4ff;
+  --color-secondary: #ffa982;
+  --color-on-secondary: #3d1200;
+  --color-secondary-container: #ff8a54;
+  --color-on-secondary-container: #3d1200;
+  --color-tertiary: #9ad95b;
+  --color-on-tertiary: #142900;
+  --color-tertiary-container: #2c4a0d;
+  --color-on-tertiary-container: #c8f29b;
+  --color-error: #ff8e82;
+  --color-on-error: #420003;
+  --color-error-container: #690005;
+  --color-on-error-container: #ffdad6;
+  --color-surface: #0d1017;
+  --color-surface-lowest: #151a24;
+  --color-surface-low: #1c2230;
+  --color-surface-container: #232b3b;
+  --color-surface-high: #2b3447;
+  --color-surface-variant: #1e3254;
+  --color-on-surface: #eef1f8;
+  --color-on-surface-variant: #aeb6c8;
+  --color-outline: #7c8599;
+  --color-outline-variant: #2e374a;
+  --color-hero: #132a52;
+  --color-hero-elevated: #1d3b6e;
+  --color-on-hero: #f4f7ff;
+  --color-on-hero-muted: #b8cefa;
+  --color-hero-bar: #ff9461;
+}
+
+@layer base {
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+/* Purposeful UI Motion (from zoocuan_design_system.md: 100ms state, 250ms decelerating surface enter) */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes barGrow {
+  from {
+    transform: scaleY(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-card-in {
+  animation: cardIn 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-sheet-up {
+  animation: sheetUp 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: backdropIn 180ms ease-out both;
+}
+
+.animate-bar-grow {
+  transform-origin: bottom;
+  animation: barGrow 420ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-toast-in {
+  animation: toastIn 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.card-interactive {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease-out,
+    background-color 120ms ease-out;
+}
+
+@media (hover: hover) {
+  .card-interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px -6px rgba(0, 67, 149, 0.14);
+  }
+  .dark .card-interactive:hover {
+    box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.48);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
