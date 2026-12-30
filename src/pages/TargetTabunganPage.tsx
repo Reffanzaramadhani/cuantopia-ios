@@ -45,7 +45,7 @@ export function TargetTabunganPage() {
       {/* Total Vault Hero Card */}
       <section className="bg-brand-surface-lowest border border-brand-outline-variant rounded-lg overflow-hidden shadow-sm">
         <img
-          src="/images/vault_zootopia.jpg"
+          src="./images/vault_zootopia.jpg"
           alt="Ilustrasi brankas tabungan kota CuanTopia"
           width={960}
           height={480}

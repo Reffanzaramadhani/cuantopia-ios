@@ -65,7 +65,7 @@ export function LoginPage() {
         <header className="flex flex-col items-center text-center gap-4 pt-6">
           <div className="flex items-center gap-2.5">
             <img
-              src="/images/avatar_officer.jpg"
+              src="./images/avatar_officer.jpg"
               alt="Logo CuanTopia"
               width={44}
               height={44}
