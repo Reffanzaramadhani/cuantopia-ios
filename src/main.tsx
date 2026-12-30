@@ -9,6 +9,22 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>
 );
 
+// Prevent iOS Safari / WKWebView pinch-to-zoom so the app behaves like a native mobile app
+document.addEventListener(
+  'gesturestart',
+  (e) => {
+    e.preventDefault();
+  },
+  { passive: false }
+);
+document.addEventListener(
+  'gesturechange',
+  (e) => {
+    e.preventDefault();
+  },
+  { passive: false }
+);
+
 if (
   'serviceWorker' in navigator &&
   (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
