@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Actor,
   BillItem,
@@ -11,6 +11,18 @@ import type {
   TxCategory,
   UserAccount,
 } from '../types';
+import {
+  createCloudClient,
+  isCloudConfigValid,
+  loadCloudConfig,
+  pullFamilyState,
+  pushFamilyState,
+  saveCloudConfig,
+  subscribeFamilyState,
+  type CloudConfig,
+  type SharedFamilyState,
+  type SyncStatus,
+} from '../utils/supabaseSync';
 
 const STORAGE_KEY = 'cuantopia_state_v3';
 
@@ -288,6 +300,65 @@ const DEFAULT_STATE: StoredState = {
   ],
 };
 
+function normalizeAvatarPath(path: string | undefined, fallback: string): string {
+  if (!path) return fallback;
+  return path.startsWith('/images/') ? `.${path}` : path;
+}
+
+function extractSharedState(s: StoredState): SharedFamilyState {
+  const { theme: _theme, ...sharedSettings } = s.settings;
+  return {
+    accounts: s.accounts,
+    settings: sharedSettings,
+    transactions: s.transactions,
+    allocations: s.allocations,
+    goals: s.goals,
+    bills: s.bills,
+    notifications: s.notifications,
+  };
+}
+
+function mergeRemoteSharedState(prev: StoredState, remote: Partial<SharedFamilyState>): StoredState {
+  const remoteSuami = remote.accounts?.Suami;
+  const remoteIstri = remote.accounts?.Istri;
+  return {
+    ...prev,
+    accounts: {
+      Suami: {
+        ...DEFAULT_ACCOUNTS.Suami,
+        ...prev.accounts.Suami,
+        ...(remoteSuami ?? {}),
+        avatar: normalizeAvatarPath(remoteSuami?.avatar ?? prev.accounts.Suami.avatar, DEFAULT_ACCOUNTS.Suami.avatar),
+        defaultAvatar: normalizeAvatarPath(
+          remoteSuami?.defaultAvatar ?? prev.accounts.Suami.defaultAvatar,
+          DEFAULT_ACCOUNTS.Suami.defaultAvatar
+        ),
+      },
+      Istri: {
+        ...DEFAULT_ACCOUNTS.Istri,
+        ...prev.accounts.Istri,
+        ...(remoteIstri ?? {}),
+        avatar: normalizeAvatarPath(remoteIstri?.avatar ?? prev.accounts.Istri.avatar, DEFAULT_ACCOUNTS.Istri.avatar),
+        defaultAvatar: normalizeAvatarPath(
+          remoteIstri?.defaultAvatar ?? prev.accounts.Istri.defaultAvatar,
+          DEFAULT_ACCOUNTS.Istri.defaultAvatar
+        ),
+      },
+    },
+    settings: {
+      ...DEFAULT_STATE.settings,
+      ...prev.settings,
+      ...(remote.settings ?? {}),
+      theme: prev.settings.theme,
+    },
+    transactions: Array.isArray(remote.transactions) ? remote.transactions : prev.transactions,
+    allocations: Array.isArray(remote.allocations) ? remote.allocations : prev.allocations,
+    goals: Array.isArray(remote.goals) ? remote.goals : prev.goals,
+    bills: Array.isArray(remote.bills) ? remote.bills : prev.bills,
+    notifications: Array.isArray(remote.notifications) ? remote.notifications : prev.notifications,
+  };
+}
+
 function loadInitialState(): StoredState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -362,12 +433,198 @@ interface FinanceContextValue extends StoredState {
   }) => void;
   exportBackupJson: () => string;
   resetDemoData: () => void;
+  cloudConfig: CloudConfig;
+  isCloudConfigured: boolean;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  lastSyncedAt: string | null;
+  syncNow: () => Promise<void>;
+  updateCloudConfig: (next: Partial<CloudConfig>) => void;
 }
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<StoredState>(loadInitialState);
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig>(loadCloudConfig);
+  const isCloudConfigured = isCloudConfigValid(cloudConfig);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    isCloudConfigValid(loadCloudConfig()) ? 'connecting' : 'unconfigured'
+  );
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  const client = useMemo(() => createCloudClient(cloudConfig), [cloudConfig.url, cloudConfig.anonKey]);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const lastSyncedJsonRef = useRef<string>('');
+  const hasHydratedRemoteRef = useRef(false);
+
+  const sharedJson = useMemo(() => JSON.stringify(extractSharedState(state)), [
+    state.accounts,
+    state.settings.husbandName,
+    state.settings.wifeName,
+    state.settings.incomeMode,
+    state.settings.dailyIncomeTarget,
+    state.settings.workDaysPerMonth,
+    state.settings.paydayDate,
+    state.settings.dailyLimit,
+    state.settings.monthlySalary,
+    state.settings.husbandSalary,
+    state.settings.wifeSalary,
+    state.settings.autoSplit,
+    state.settings.dailyReminder,
+    state.settings.lowBudgetAlert,
+    state.settings.pinLock,
+    state.transactions,
+    state.allocations,
+    state.goals,
+    state.bills,
+    state.notifications,
+  ]);
+
+  const applyRemoteState = useCallback((remoteState: SharedFamilyState, updatedAt?: string) => {
+    const nextMerged = mergeRemoteSharedState(stateRef.current, remoteState);
+    const nextJson = JSON.stringify(extractSharedState(nextMerged));
+    lastSyncedJsonRef.current = nextJson;
+    setState(nextMerged);
+    if (updatedAt) setLastSyncedAt(updatedAt);
+    setSyncStatus('synced');
+    setSyncError(null);
+  }, []);
+
+  const pullAndHydrate = useCallback(async () => {
+    if (!client) {
+      setSyncStatus('unconfigured');
+      return;
+    }
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    setSyncStatus('syncing');
+    const { row, error } = await pullFamilyState(client, cloudConfig.familyId);
+    if (error) {
+      setSyncStatus('error');
+      setSyncError(error);
+      return;
+    }
+    hasHydratedRemoteRef.current = true;
+    if (row && row.state) {
+      applyRemoteState(row.state, row.updated_at);
+    } else {
+      const currentShared = extractSharedState(stateRef.current);
+      const currentJson = JSON.stringify(currentShared);
+      const pushed = await pushFamilyState(client, cloudConfig.familyId, currentShared, stateRef.current.activeRole);
+      if (pushed.error) {
+        setSyncStatus('error');
+        setSyncError(pushed.error);
+      } else {
+        lastSyncedJsonRef.current = currentJson;
+        setLastSyncedAt(pushed.updatedAt);
+        setSyncStatus('synced');
+        setSyncError(null);
+      }
+    }
+  }, [client, cloudConfig.familyId, applyRemoteState]);
+
+  const syncNow = useCallback(async () => {
+    if (!client) {
+      setSyncStatus('unconfigured');
+      return;
+    }
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    setSyncStatus('syncing');
+    const currentShared = extractSharedState(stateRef.current);
+    const currentJson = JSON.stringify(currentShared);
+    if (hasHydratedRemoteRef.current && currentJson !== lastSyncedJsonRef.current) {
+      const pushed = await pushFamilyState(client, cloudConfig.familyId, currentShared, stateRef.current.activeRole);
+      if (pushed.error) {
+        setSyncStatus('error');
+        setSyncError(pushed.error);
+        return;
+      }
+      lastSyncedJsonRef.current = currentJson;
+      setLastSyncedAt(pushed.updatedAt);
+      setSyncStatus('synced');
+      setSyncError(null);
+      return;
+    }
+    await pullAndHydrate();
+  }, [client, cloudConfig.familyId, pullAndHydrate]);
+
+  const updateCloudConfig = useCallback((patch: Partial<CloudConfig>) => {
+    hasHydratedRemoteRef.current = false;
+    lastSyncedJsonRef.current = '';
+    setCloudConfig((prev) => saveCloudConfig({ ...prev, ...patch }));
+  }, []);
+
+  // Initial pull + Real-time Postgres Changes subscription + foreground/online refresh
+  useEffect(() => {
+    if (!client) {
+      setSyncStatus('unconfigured');
+      return;
+    }
+    hasHydratedRemoteRef.current = false;
+    void pullAndHydrate();
+
+    const channel = subscribeFamilyState(client, cloudConfig.familyId, (row) => {
+      const remoteMerged = mergeRemoteSharedState(stateRef.current, row.state);
+      const remoteJson = JSON.stringify(extractSharedState(remoteMerged));
+      if (remoteJson !== lastSyncedJsonRef.current) {
+        applyRemoteState(row.state, row.updated_at);
+      }
+    });
+
+    const handleOnline = () => void syncNow();
+    const handleOffline = () => setSyncStatus('offline');
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pullAndHydrate();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      void client.removeChannel(channel);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [client, cloudConfig.familyId, pullAndHydrate, applyRemoteState, syncNow]);
+
+  // Debounced auto-push whenever shared family state changes locally
+  useEffect(() => {
+    if (!client || !hasHydratedRemoteRef.current) return;
+    if (sharedJson === lastSyncedJsonRef.current) return;
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      setSyncStatus('syncing');
+      const shared = JSON.parse(sharedJson) as SharedFamilyState;
+      const res = await pushFamilyState(client, cloudConfig.familyId, shared, stateRef.current.activeRole);
+      if (res.error) {
+        setSyncStatus('error');
+        setSyncError(res.error);
+      } else {
+        lastSyncedJsonRef.current = sharedJson;
+        setLastSyncedAt(res.updatedAt);
+        setSyncStatus('synced');
+        setSyncError(null);
+      }
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [client, cloudConfig.familyId, sharedJson]);
 
   useEffect(() => {
     try {
@@ -702,8 +959,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       resetDemoData: () => {
         setState(DEFAULT_STATE);
       },
+      cloudConfig,
+      isCloudConfigured,
+      syncStatus,
+      syncError,
+      lastSyncedAt,
+      syncNow,
+      updateCloudConfig,
     };
-  }, [state]);
+  }, [state, cloudConfig, isCloudConfigured, syncStatus, syncError, lastSyncedAt, syncNow, updateCloudConfig]);
 
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }

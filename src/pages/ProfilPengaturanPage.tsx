@@ -50,7 +50,19 @@ export function ProfilPengaturanPage() {
     lockAppWithPin,
     exportBackupJson,
     resetDemoData,
+    cloudConfig,
+    isCloudConfigured,
+    syncStatus,
+    syncError,
+    lastSyncedAt,
+    syncNow,
+    updateCloudConfig,
   } = useFinance();
+
+  const [cloudUrlInput, setCloudUrlInput] = useState(cloudConfig.url);
+  const [cloudKeyInput, setCloudKeyInput] = useState(cloudConfig.anonKey);
+  const [cloudFamilyInput, setCloudFamilyInput] = useState(cloudConfig.familyId);
+  const [showCloudForm, setShowCloudForm] = useState(!isCloudConfigured);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dailyLimitStr, setDailyLimitStr] = useState(formatInputDigits(settings.dailyLimit));
@@ -698,6 +710,149 @@ export function ProfilPengaturanPage() {
               chevron_right
             </span>
           </button>
+        </div>
+      </section>
+
+      {/* Sinkronisasi Cloud (Supabase) */}
+      <section aria-label="Sinkronisasi Cloud" className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h2 className="font-title text-sm font-bold text-brand-on-surface">
+            Sinkronisasi Cloud (Supabase)
+          </h2>
+          <span
+            className={`px-2.5 py-0.5 rounded-full font-label text-[11px] font-medium ${
+              syncStatus === 'synced'
+                ? 'bg-brand-tertiary-container text-brand-on-tertiary-container'
+                : syncStatus === 'syncing' || syncStatus === 'connecting'
+                  ? 'bg-brand-primary-container text-brand-on-primary-container'
+                  : syncStatus === 'error'
+                    ? 'bg-brand-error-container text-brand-on-error-container'
+                    : 'bg-brand-surface-container text-brand-on-surface-variant'
+            }`}
+          >
+            {syncStatus === 'synced'
+              ? 'Tersinkron'
+              : syncStatus === 'syncing' || syncStatus === 'connecting'
+                ? 'Menyinkronkan...'
+                : syncStatus === 'offline'
+                  ? 'Offline'
+                  : syncStatus === 'error'
+                    ? 'Gagal Sinkron'
+                    : 'Belum Terhubung'}
+          </span>
+        </div>
+
+        <div className="bg-brand-surface-lowest border border-brand-outline-variant rounded-lg p-4 shadow-sm flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col min-w-0">
+              <span className="font-title text-sm font-semibold text-brand-on-surface">
+                Kode Keluarga: <span className="font-mono text-brand-primary">{cloudConfig.familyId}</span>
+              </span>
+              <span className="font-body text-xs text-brand-on-surface-variant">
+                {lastSyncedAt
+                  ? `Terakhir sinkron: ${new Date(lastSyncedAt).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}`
+                  : isCloudConfigured
+                    ? 'Terhubung ke Supabase real-time antar perangkat'
+                    : 'Hubungkan URL & Anon Key Supabase agar data sinkron di semua HP'}
+              </span>
+              {syncError && (
+                <span role="alert" className="font-body text-xs text-brand-error mt-1">
+                  {syncError}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {isCloudConfigured && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await syncNow();
+                  showToast('Sinkronisasi cloud selesai.');
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-xs font-medium hover:opacity-90 active:scale-[0.98] transition-all"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  sync
+                </span>
+                <span>Sinkronkan Sekarang</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowCloudForm((v) => !v)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-brand-surface-low text-brand-on-surface border border-brand-outline-variant font-label text-xs font-medium hover:bg-brand-surface-container transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                tune
+              </span>
+              <span>{showCloudForm ? 'Tutup Pengaturan Cloud' : 'Atur Koneksi Cloud'}</span>
+            </button>
+          </div>
+
+          {showCloudForm && (
+            <div className="pt-2 border-t border-brand-outline-variant flex flex-col gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-xs font-medium text-brand-on-surface-variant">
+                  Kode Keluarga (harus sama di HP Suami &amp; Istri)
+                </span>
+                <input
+                  type="text"
+                  value={cloudFamilyInput}
+                  onChange={(e) => setCloudFamilyInput(e.target.value)}
+                  placeholder="keluarga-utama"
+                  className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-mono text-xs text-brand-on-surface"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-xs font-medium text-brand-on-surface-variant">
+                  Supabase Project URL
+                </span>
+                <input
+                  type="url"
+                  value={cloudUrlInput}
+                  onChange={(e) => setCloudUrlInput(e.target.value)}
+                  placeholder="https://xxxxx.supabase.co"
+                  className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-mono text-xs text-brand-on-surface"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-xs font-medium text-brand-on-surface-variant">
+                  Supabase Anon / Publishable Key
+                </span>
+                <input
+                  type="password"
+                  value={cloudKeyInput}
+                  onChange={(e) => setCloudKeyInput(e.target.value)}
+                  placeholder="eyJ... atau sb_publishable_..."
+                  className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-mono text-xs text-brand-on-surface"
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  updateCloudConfig({
+                    url: cloudUrlInput,
+                    anonKey: cloudKeyInput,
+                    familyId: cloudFamilyInput,
+                  });
+                  setShowCloudForm(false);
+                  showToast('Pengaturan Supabase disimpan. Menyinkronkan...');
+                }}
+                className="w-full inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-xs font-medium hover:opacity-90"
+              >
+                Simpan &amp; Hubungkan Cloud
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
