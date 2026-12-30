@@ -38,9 +38,20 @@ export interface RemoteFamilyRow {
 const CLOUD_CONFIG_KEY = 'cuantopia_cloud_config_v1';
 const TABLE_NAME = 'cuantopia_family_state';
 
+export function normalizeSupabaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.origin;
+  } catch {
+    return trimmed.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  }
+}
+
 export function getEnvCloudDefaults(): { url: string; anonKey: string } {
   return {
-    url: (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '',
+    url: normalizeSupabaseUrl((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? ''),
     anonKey: (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '',
   };
 }
@@ -58,7 +69,7 @@ export function loadCloudConfig(): CloudConfig {
     }
     const parsed = JSON.parse(raw) as Partial<CloudConfig>;
     return {
-      url: parsed.url?.trim() || env.url,
+      url: normalizeSupabaseUrl(parsed.url ?? '') || env.url,
       anonKey: parsed.anonKey?.trim() || env.anonKey,
       familyId: parsed.familyId?.trim() || 'keluarga-utama',
     };
@@ -73,7 +84,7 @@ export function loadCloudConfig(): CloudConfig {
 
 export function saveCloudConfig(config: CloudConfig): CloudConfig {
   const clean: CloudConfig = {
-    url: config.url.trim(),
+    url: normalizeSupabaseUrl(config.url),
     anonKey: config.anonKey.trim(),
     familyId: config.familyId.trim() || 'keluarga-utama',
   };
