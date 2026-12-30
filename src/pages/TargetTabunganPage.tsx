@@ -1,18 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
-import type { Actor } from '../types';
+import type { Actor, SavingsGoal } from '../types';
 import { formatInputDigits, formatRupiah, parseDigits } from '../utils/format';
 
 export function TargetTabunganPage() {
-  const { activeRole, goals, totalSavings, topUpGoal, addGoal, getAvatar } = useFinance();
+  const { activeRole, goals, totalSavings, topUpGoal, addGoal, updateGoal, deleteGoal, getAvatar } = useFinance();
   const [recentTopUpId, setRecentTopUpId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
 
   const [title, setTitle] = useState('');
   const [icon, setIcon] = useState('savings');
   const [owner, setOwner] = useState<Actor>(activeRole);
   const [targetStr, setTargetStr] = useState('5.000.000');
   const [savedStr, setSavedStr] = useState('500.000');
+
+  const openCreateModal = () => {
+    setEditingGoal(null);
+    setTitle('');
+    setIcon('savings');
+    setOwner(activeRole);
+    setTargetStr('5.000.000');
+    setSavedStr('500.000');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (goal: SavingsGoal) => {
+    setEditingGoal(goal);
+    setTitle(goal.title);
+    setIcon(goal.icon);
+    setOwner(goal.owner);
+    setTargetStr(formatInputDigits(goal.target));
+    setSavedStr(formatInputDigits(goal.saved));
+    setModalOpen(true);
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -28,15 +49,27 @@ export function TargetTabunganPage() {
     window.setTimeout(() => setRecentTopUpId((curr) => (curr === id ? null : curr)), 1800);
   };
 
-  const handleCreateGoal = (e: React.FormEvent) => {
+  const handleSaveGoal = (e: React.FormEvent) => {
     e.preventDefault();
     const target = parseDigits(targetStr);
     const saved = parseDigits(savedStr);
     if (!title.trim() || target <= 0) return;
-    addGoal({ title: title.trim(), icon, owner, target, saved });
+    if (editingGoal) {
+      updateGoal(editingGoal.id, { title: title.trim(), icon, owner, target, saved });
+    } else {
+      addGoal({ title: title.trim(), icon, owner, target, saved });
+    }
+    setEditingGoal(null);
     setTitle('');
     setTargetStr('5.000.000');
     setSavedStr('500.000');
+    setModalOpen(false);
+  };
+
+  const handleDeleteGoal = () => {
+    if (!editingGoal) return;
+    deleteGoal(editingGoal.id);
+    setEditingGoal(null);
     setModalOpen(false);
   };
 
@@ -164,7 +197,29 @@ export function TargetTabunganPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end pt-1">
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(goal)}
+                      aria-label={`Edit target ${goal.title}`}
+                      className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-brand-surface-low text-brand-on-surface-variant hover:text-brand-primary hover:bg-brand-surface-container transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        edit
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteGoal(goal.id)}
+                      aria-label={`Hapus target ${goal.title}`}
+                      className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-brand-surface-low text-brand-on-surface-variant hover:text-brand-error hover:bg-brand-error-container/30 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        delete
+                      </span>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => handleTopUp(goal.id)}
@@ -185,7 +240,7 @@ export function TargetTabunganPage() {
 
       <button
         type="button"
-        onClick={() => setModalOpen(true)}
+        onClick={openCreateModal}
         className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-full bg-brand-surface-lowest text-brand-primary border border-brand-outline-variant font-label text-sm font-medium hover:bg-brand-surface-low active:scale-95 transition-transform"
       >
         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -207,7 +262,7 @@ export function TargetTabunganPage() {
           <div className="animate-sheet-up w-full max-w-md bg-brand-surface-lowest border border-brand-outline-variant rounded-xl p-6 shadow-lg flex flex-col gap-4">
             <header className="flex items-center justify-between gap-3">
               <h2 id="goal-modal-title" className="font-title text-lg font-bold text-brand-on-surface">
-                Tambah Target Baru
+                {editingGoal ? 'Edit Target Tabungan' : 'Tambah Target Baru'}
               </h2>
               <button
                 type="button"
@@ -221,7 +276,7 @@ export function TargetTabunganPage() {
               </button>
             </header>
 
-            <form onSubmit={handleCreateGoal} className="flex flex-col gap-3">
+            <form onSubmit={handleSaveGoal} className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <label htmlFor="goal-title" className="font-label text-xs font-medium text-brand-on-surface-variant">
                   Nama Target
@@ -319,12 +374,26 @@ export function TargetTabunganPage() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="w-full mt-1 inline-flex items-center justify-center px-6 py-3 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-sm font-medium shadow-sm hover:opacity-90 active:scale-95 transition-transform"
-              >
-                Simpan Target
-              </button>
+              <div className="flex flex-col gap-2 mt-1">
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center px-6 py-3 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-sm font-medium shadow-sm hover:opacity-90 active:scale-95 transition-transform"
+                >
+                  {editingGoal ? 'Simpan Perubahan' : 'Simpan Target'}
+                </button>
+                {editingGoal && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteGoal}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-6 py-2.5 min-h-[44px] rounded-full bg-brand-surface-lowest text-brand-error border border-brand-outline-variant font-label text-sm font-medium hover:bg-brand-error-container/30 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      delete
+                    </span>
+                    <span>Hapus Target</span>
+                  </button>
+                )}
+              </div>
             </form>
           </div>
         </div>

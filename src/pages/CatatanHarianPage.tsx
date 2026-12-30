@@ -1,19 +1,48 @@
 import React, { useEffect, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
-import type { Actor, TxCategory } from '../types';
+import type { Actor, Transaction, TxCategory } from '../types';
 import { formatInputDigits, formatRupiah, formatShortRupiah, parseDigits } from '../utils/format';
 
 type FilterType = 'all' | TxCategory;
 
 export function CatatanHarianPage() {
-  const { activeRole, transactions, todayIncome, todayExpense, remainingDaily, addTransaction, getAvatar } = useFinance();
+  const {
+    activeRole,
+    transactions,
+    todayIncome,
+    todayExpense,
+    remainingDaily,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    getAvatar,
+  } = useFinance();
   const [filter, setFilter] = useState<FilterType>('all');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const [txType, setTxType] = useState<TxCategory>('expense');
   const [txActor, setTxActor] = useState<Actor>(activeRole);
   const [txTitle, setTxTitle] = useState('');
   const [txAmount, setTxAmount] = useState('');
+
+  const openCreateModal = () => {
+    setEditingTx(null);
+    setTxType('expense');
+    setTxActor(activeRole);
+    setTxTitle('');
+    setTxAmount('');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (tx: Transaction) => {
+    setEditingTx(tx);
+    setTxType(tx.category);
+    setTxActor(tx.actor);
+    setTxTitle(tx.title);
+    setTxAmount(formatInputDigits(tx.amount));
+    setModalOpen(true);
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -31,14 +60,31 @@ export function CatatanHarianPage() {
     e.preventDefault();
     const amountVal = parseDigits(txAmount);
     if (!txTitle.trim() || amountVal <= 0) return;
-    addTransaction({
-      title: txTitle.trim(),
-      actor: txActor,
-      category: txType,
-      amount: amountVal,
-    });
+    if (editingTx) {
+      updateTransaction(editingTx.id, {
+        title: txTitle.trim(),
+        actor: txActor,
+        category: txType,
+        amount: amountVal,
+      });
+    } else {
+      addTransaction({
+        title: txTitle.trim(),
+        actor: txActor,
+        category: txType,
+        amount: amountVal,
+      });
+    }
+    setEditingTx(null);
     setTxTitle('');
     setTxAmount('');
+    setModalOpen(false);
+  };
+
+  const handleDeleteEditing = () => {
+    if (!editingTx) return;
+    deleteTransaction(editingTx.id);
+    setEditingTx(null);
     setModalOpen(false);
   };
 
@@ -143,12 +189,24 @@ export function CatatanHarianPage() {
                           </span>
                         </div>
                       </div>
-                      <span
-                        className={`shrink-0 whitespace-nowrap font-title text-base font-semibold tabular-nums ${amountColor}`}
-                      >
-                        {isExpense ? '-' : '+'}
-                        {formatRupiah(tx.amount)}
-                      </span>
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        <span
+                          className={`whitespace-nowrap font-title text-base font-semibold tabular-nums ${amountColor}`}
+                        >
+                          {isExpense ? '-' : '+'}
+                          {formatRupiah(tx.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(tx)}
+                          aria-label={`Edit atau hapus ${tx.title}`}
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-full text-brand-on-surface-variant hover:bg-brand-surface-low hover:text-brand-primary transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                            edit
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -194,12 +252,24 @@ export function CatatanHarianPage() {
                           </span>
                         </div>
                       </div>
-                      <span
-                        className={`shrink-0 whitespace-nowrap font-title text-base font-semibold tabular-nums ${amountColor}`}
-                      >
-                        {isExpense ? '-' : '+'}
-                        {formatRupiah(tx.amount)}
-                      </span>
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        <span
+                          className={`whitespace-nowrap font-title text-base font-semibold tabular-nums ${amountColor}`}
+                        >
+                          {isExpense ? '-' : '+'}
+                          {formatRupiah(tx.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(tx)}
+                          aria-label={`Edit atau hapus ${tx.title}`}
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-full text-brand-on-surface-variant hover:bg-brand-surface-low hover:text-brand-primary transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                            edit
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -212,7 +282,7 @@ export function CatatanHarianPage() {
       {/* Add Transaction Button */}
       <button
         type="button"
-        onClick={() => setModalOpen(true)}
+        onClick={openCreateModal}
         className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-full bg-brand-secondary text-brand-on-secondary font-label text-sm font-medium shadow-sm hover:opacity-90 active:scale-95 transition-transform"
       >
         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -235,7 +305,7 @@ export function CatatanHarianPage() {
           <div className="animate-sheet-up w-full max-w-md bg-brand-surface-lowest border border-brand-outline-variant rounded-xl p-6 shadow-lg flex flex-col gap-4">
             <header className="flex items-center justify-between gap-3">
               <h2 id="tx-modal-title" className="font-title text-lg font-bold text-brand-on-surface">
-                Catat Transaksi Baru
+                {editingTx ? 'Edit Transaksi' : 'Catat Transaksi Baru'}
               </h2>
               <button
                 type="button"
@@ -334,12 +404,26 @@ export function CatatanHarianPage() {
                 />
               </div>
 
-              <button
-                type="submit"
-                className="w-full mt-1 inline-flex items-center justify-center px-6 py-3 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-sm font-medium shadow-sm hover:opacity-90 active:scale-95 transition-transform"
-              >
-                Simpan Catatan
-              </button>
+              <div className="flex flex-col gap-2 mt-1">
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center px-6 py-3 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-sm font-medium shadow-sm hover:opacity-90 active:scale-95 transition-transform"
+                >
+                  {editingTx ? 'Simpan Perubahan' : 'Simpan Catatan'}
+                </button>
+                {editingTx && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteEditing}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-6 py-2.5 min-h-[44px] rounded-full bg-brand-surface-lowest text-brand-error border border-brand-outline-variant font-label text-sm font-medium hover:bg-brand-error-container/30 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      delete
+                    </span>
+                    <span>Hapus Transaksi</span>
+                  </button>
+                )}
+              </div>
             </form>
           </div>
         </div>

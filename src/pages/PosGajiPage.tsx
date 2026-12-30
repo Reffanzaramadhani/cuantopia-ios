@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
-import type { PageId } from '../types';
+import type { BudgetAllocation, PageId } from '../types';
 import { formatInputDigits, formatRupiah, parseDigits } from '../utils/format';
 
 export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void }) {
@@ -10,6 +10,9 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
     monthlyDailyIncome,
     projectedMonthlyFromDaily,
     updateSettings,
+    addAllocation,
+    updateAllocation,
+    deleteAllocation,
     getAvatar,
   } = useFinance();
 
@@ -18,6 +21,68 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
     formatInputDigits(isDaily ? settings.dailyIncomeTarget : settings.monthlySalary)
   );
   const [savedToast, setSavedToast] = useState(false);
+
+  const [posModalOpen, setPosModalOpen] = useState(false);
+  const [editingPos, setEditingPos] = useState<BudgetAllocation | null>(null);
+  const [posName, setPosName] = useState('');
+  const [posDistrict, setPosDistrict] = useState('');
+  const [posDesc, setPosDesc] = useState('');
+  const [posPercent, setPosPercent] = useState('10');
+  const [posIcon, setPosIcon] = useState('account_balance_wallet');
+  const [posTone, setPosTone] = useState<BudgetAllocation['tone']>('primary');
+
+  const totalPercent = allocations.reduce((acc, a) => acc + a.percent, 0);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && posModalOpen) setPosModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [posModalOpen]);
+
+  const openCreatePos = () => {
+    setEditingPos(null);
+    setPosName('');
+    setPosDistrict('Pos Keluarga');
+    setPosDesc('Kebutuhan khusus');
+    setPosPercent(String(Math.max(5, Math.min(100, 100 - totalPercent))));
+    setPosIcon('account_balance_wallet');
+    setPosTone('primary');
+    setPosModalOpen(true);
+  };
+
+  const openEditPos = (pos: BudgetAllocation) => {
+    setEditingPos(pos);
+    setPosName(pos.name);
+    setPosDistrict(pos.district);
+    setPosDesc(pos.description);
+    setPosPercent(String(pos.percent));
+    setPosIcon(pos.icon);
+    setPosTone(pos.tone);
+    setPosModalOpen(true);
+  };
+
+  const handleSavePos = (e: React.FormEvent) => {
+    e.preventDefault();
+    const pct = Math.max(1, Math.min(100, Number(posPercent) || 0));
+    if (!posName.trim() || pct <= 0) return;
+    const payload = {
+      name: posName.trim(),
+      district: posDistrict.trim() || 'Pos Keluarga',
+      description: posDesc.trim() || 'Alokasi anggaran',
+      percent: pct,
+      icon: posIcon,
+      tone: posTone,
+    };
+    if (editingPos) {
+      updateAllocation(editingPos.id, payload);
+    } else {
+      addAllocation(payload);
+    }
+    setEditingPos(null);
+    setPosModalOpen(false);
+  };
 
   useEffect(() => {
     setAmountInput(
@@ -96,8 +161,14 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
               </span>
             </p>
           </div>
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-brand-tertiary text-brand-on-tertiary font-label text-xs font-medium whitespace-nowrap">
-            100% Terbagi
+          <span
+            className={`inline-flex items-center px-3 py-1 rounded-full font-label text-xs font-medium whitespace-nowrap ${
+              totalPercent === 100
+                ? 'bg-brand-tertiary text-brand-on-tertiary'
+                : 'bg-brand-secondary text-brand-on-secondary'
+            }`}
+          >
+            {totalPercent}% Terbagi
           </span>
         </div>
 
@@ -149,10 +220,24 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
 
         {/* Stacked allocation bar */}
         <div className="w-full h-3 rounded-full bg-brand-surface-container overflow-hidden flex gap-0.5">
-          <div className="h-full bg-brand-primary transition-all duration-300" style={{ width: '45%' }} />
-          <div className="h-full bg-brand-secondary-container transition-all duration-300" style={{ width: '25%' }} />
-          <div className="h-full bg-brand-tertiary transition-all duration-300" style={{ width: '20%' }} />
-          <div className="h-full bg-brand-outline transition-all duration-300" style={{ width: '10%' }} />
+          {allocations.map((pos) => {
+            const barBg =
+              pos.tone === 'primary'
+                ? 'bg-brand-primary'
+                : pos.tone === 'secondary'
+                  ? 'bg-brand-secondary-container'
+                  : pos.tone === 'tertiary'
+                    ? 'bg-brand-tertiary'
+                    : 'bg-brand-outline';
+            const widthPct = totalPercent > 0 ? (pos.percent / Math.max(100, totalPercent)) * 100 : 0;
+            return (
+              <div
+                key={pos.id}
+                className={`h-full transition-all duration-300 ${barBg}`}
+                style={{ width: `${widthPct}%` }}
+              />
+            );
+          })}
         </div>
 
         {isDaily ? (
@@ -201,13 +286,20 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
 
       {/* Pos Anggaran Distrik */}
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-title text-lg font-bold text-brand-on-surface">
             {isDaily ? 'Pos Pembagian Harian' : 'Pos Anggaran Distrik'}
           </h2>
-          <span className="font-label text-xs font-medium text-brand-on-surface-variant">
-            {allocations.length} Pos Aktif
-          </span>
+          <button
+            type="button"
+            onClick={openCreatePos}
+            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-full bg-brand-surface-lowest border border-brand-outline-variant text-brand-primary font-label text-xs font-medium hover:bg-brand-surface-low transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              add
+            </span>
+            <span>Tambah Pos</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -260,13 +352,39 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between pt-2.5 border-t border-brand-outline-variant">
-                  <span className="font-body text-sm text-brand-on-surface-variant">
-                    {isDaily ? 'Sisihkan per hari' : 'Alokasi bulanan'}
-                  </span>
-                  <span className="font-title text-base font-semibold text-brand-on-surface tabular-nums whitespace-nowrap">
-                    {formatRupiah(primaryAlloc)}
-                  </span>
+                <div className="flex items-center justify-between pt-2.5 border-t border-brand-outline-variant gap-2">
+                  <div className="flex flex-col">
+                    <span className="font-body text-xs text-brand-on-surface-variant">
+                      {isDaily ? 'Sisihkan per hari' : 'Alokasi bulanan'}
+                    </span>
+                    <span className="font-title text-base font-semibold text-brand-on-surface tabular-nums whitespace-nowrap">
+                      {formatRupiah(primaryAlloc)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditPos(pos)}
+                      aria-label={`Edit pos ${pos.name}`}
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-brand-surface-low text-brand-on-surface-variant hover:text-brand-primary hover:bg-brand-surface-container transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        edit
+                      </span>
+                    </button>
+                    {allocations.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => deleteAllocation(pos.id)}
+                        aria-label={`Hapus pos ${pos.name}`}
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-brand-surface-low text-brand-on-surface-variant hover:text-brand-error hover:bg-brand-error-container/30 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                          delete
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             );
@@ -304,6 +422,127 @@ export function PosGajiPage({ onNavigate }: { onNavigate: (p: PageId) => void })
           {isDaily
             ? 'Pembagian pos pendapatan harian berhasil disimpan!'
             : 'Pembagian gaji bulanan berhasil disimpan!'}
+        </div>
+      )}
+
+      {posModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pos-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPosModalOpen(false);
+          }}
+          className="animate-backdrop-in fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4"
+        >
+          <div className="animate-sheet-up w-full max-w-md bg-brand-surface-lowest border border-brand-outline-variant rounded-xl p-6 shadow-lg flex flex-col gap-4">
+            <header className="flex items-center justify-between gap-3">
+              <h2 id="pos-modal-title" className="font-title text-lg font-bold text-brand-on-surface">
+                {editingPos ? 'Edit Pos Anggaran' : 'Tambah Pos Anggaran'}
+              </h2>
+              <button
+                type="button"
+                aria-label="Tutup modal"
+                onClick={() => setPosModalOpen(false)}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-brand-surface-low text-brand-on-surface hover:bg-brand-surface-container"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            </header>
+
+            <form onSubmit={handleSavePos} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="pos-name" className="font-label text-xs font-medium text-brand-on-surface-variant">
+                  Nama Pos
+                </label>
+                <input
+                  id="pos-name"
+                  type="text"
+                  required
+                  value={posName}
+                  onChange={(e) => setPosName(e.target.value)}
+                  placeholder="Contoh: Dana Pendidikan / Cicilan"
+                  className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-body text-sm text-brand-on-surface"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="pos-percent" className="font-label text-xs font-medium text-brand-on-surface-variant">
+                    Persentase (%)
+                  </label>
+                  <input
+                    id="pos-percent"
+                    type="number"
+                    min={1}
+                    max={100}
+                    required
+                    value={posPercent}
+                    onChange={(e) => setPosPercent(e.target.value)}
+                    className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-body text-sm text-brand-on-surface tabular-nums"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="pos-tone" className="font-label text-xs font-medium text-brand-on-surface-variant">
+                    Warna Pos
+                  </label>
+                  <select
+                    id="pos-tone"
+                    value={posTone}
+                    onChange={(e) => setPosTone(e.target.value as BudgetAllocation['tone'])}
+                    className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-body text-sm text-brand-on-surface"
+                  >
+                    <option value="primary">Biru Utama</option>
+                    <option value="secondary">Oranye</option>
+                    <option value="tertiary">Hijau</option>
+                    <option value="neutral">Netral</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="pos-desc" className="font-label text-xs font-medium text-brand-on-surface-variant">
+                  Keterangan Singkat
+                </label>
+                <input
+                  id="pos-desc"
+                  type="text"
+                  value={posDesc}
+                  onChange={(e) => setPosDesc(e.target.value)}
+                  placeholder="Contoh: Belanja dapur & transportasi"
+                  className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-body text-sm text-brand-on-surface"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="pos-icon" className="font-label text-xs font-medium text-brand-on-surface-variant">
+                  Ikon
+                </label>
+                <select
+                  id="pos-icon"
+                  value={posIcon}
+                  onChange={(e) => setPosIcon(e.target.value)}
+                  className="w-full rounded-md border border-brand-outline-variant bg-brand-surface-low px-3 py-2.5 font-body text-sm text-brand-on-surface"
+                >
+                  <option value="account_balance_wallet">Dompet</option>
+                  <option value="shopping_basket">Belanja Harian</option>
+                  <option value="receipt_long">Tagihan &amp; Rutin</option>
+                  <option value="savings">Tabungan</option>
+                  <option value="shield">Dana Darurat</option>
+                  <option value="school">Pendidikan</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full mt-1 inline-flex items-center justify-center px-6 py-3 min-h-[44px] rounded-full bg-brand-primary text-brand-on-primary font-label text-sm font-medium shadow-sm hover:opacity-90 active:scale-95 transition-transform"
+              >
+                {editingPos ? 'Simpan Perubahan' : 'Simpan Pos Baru'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </>

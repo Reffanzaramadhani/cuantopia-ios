@@ -419,11 +419,43 @@ interface FinanceContextValue extends StoredState {
     newPin: string
   ) => { ok: boolean; error?: string };
   addTransaction: (input: { title: string; actor: Actor; category: TxCategory; amount: number }) => void;
+  updateTransaction: (id: string, patch: { title: string; actor: Actor; category: TxCategory; amount: number }) => void;
+  deleteTransaction: (id: string) => void;
   topUpGoal: (goalId: string, amount: number) => void;
   addGoal: (input: { title: string; icon: string; owner: Actor; target: number; saved: number }) => void;
+  updateGoal: (id: string, patch: { title: string; icon: string; owner: Actor; target: number; saved: number }) => void;
+  deleteGoal: (id: string) => void;
+  addBill: (input: { title: string; actor: Actor; amount: number; dueLabel: string; urgencyLabel?: string }) => void;
+  updateBill: (
+    id: string,
+    patch: { title: string; actor: Actor; amount: number; dueLabel: string; status: 'paid' | 'unpaid'; urgencyLabel?: string }
+  ) => void;
+  deleteBill: (id: string) => void;
   markBillPaid: (billId: string) => void;
+  addAllocation: (input: {
+    name: string;
+    district: string;
+    description: string;
+    percent: number;
+    icon: string;
+    tone: BudgetAllocation['tone'];
+  }) => void;
+  updateAllocation: (
+    id: string,
+    patch: {
+      name: string;
+      district: string;
+      description: string;
+      percent: number;
+      icon: string;
+      tone: BudgetAllocation['tone'];
+    }
+  ) => void;
+  deleteAllocation: (id: string) => void;
   markNotifRead: (notifId: string) => void;
   markAllNotifsRead: () => void;
+  deleteNotif: (notifId: string) => void;
+  clearAllNotifs: () => void;
   updateSettings: (patch: Partial<FamilySettings>) => void;
   applySimulationPlan: (input: {
     mode: IncomeMode;
@@ -838,6 +870,30 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           notifications: [newNotif, ...prev.notifications],
         }));
       },
+      updateTransaction: (id, { title, actor, category, amount }) => {
+        setState((prev) => ({
+          ...prev,
+          transactions: prev.transactions.map((tx) =>
+            tx.id === id
+              ? {
+                  ...tx,
+                  title,
+                  actor,
+                  category,
+                  amount,
+                  subtitleTag: category === 'expense' ? 'Jatah Harian' : category === 'salary' ? 'Gaji Tetap' : 'Harian',
+                  icon: category === 'expense' ? 'shopping_bag' : category === 'salary' ? 'payments' : 'work',
+                }
+              : tx
+          ),
+        }));
+      },
+      deleteTransaction: (id) => {
+        setState((prev) => ({
+          ...prev,
+          transactions: prev.transactions.filter((tx) => tx.id !== id),
+        }));
+      },
       topUpGoal: (goalId, amount) => {
         setState((prev) => ({
           ...prev,
@@ -862,6 +918,62 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           goals: [...prev.goals, newGoal],
         }));
       },
+      updateGoal: (id, { title, icon, owner, target, saved }) => {
+        setState((prev) => ({
+          ...prev,
+          goals: prev.goals.map((g) =>
+            g.id === id ? { ...g, title, icon, owner, target, saved } : g
+          ),
+        }));
+      },
+      deleteGoal: (id) => {
+        setState((prev) => ({
+          ...prev,
+          goals: prev.goals.filter((g) => g.id !== id),
+        }));
+      },
+      addBill: ({ title, actor, amount, dueLabel, urgencyLabel }) => {
+        const newBill: BillItem = {
+          id: `bill-${Date.now()}`,
+          title,
+          actor,
+          amount,
+          dueLabel,
+          status: 'unpaid',
+          urgencyLabel: urgencyLabel?.trim() || 'Belum Lunas',
+        };
+        setState((prev) => ({
+          ...prev,
+          bills: [newBill, ...prev.bills],
+        }));
+      },
+      updateBill: (id, { title, actor, amount, dueLabel, status, urgencyLabel }) => {
+        setState((prev) => ({
+          ...prev,
+          bills: prev.bills.map((b) =>
+            b.id === id
+              ? {
+                  ...b,
+                  title,
+                  actor,
+                  amount,
+                  dueLabel,
+                  status,
+                  urgencyLabel:
+                    status === 'paid'
+                      ? 'Lunas'
+                      : urgencyLabel?.trim() || (b.urgencyLabel === 'Lunas' ? 'Belum Lunas' : b.urgencyLabel),
+                }
+              : b
+          ),
+        }));
+      },
+      deleteBill: (id) => {
+        setState((prev) => ({
+          ...prev,
+          bills: prev.bills.filter((b) => b.id !== id),
+        }));
+      },
       markBillPaid: (billId) => {
         setState((prev) => ({
           ...prev,
@@ -870,6 +982,35 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               ? { ...b, status: 'paid', urgencyLabel: 'Lunas', dueLabel: 'Dibayar hari ini' }
               : b
           ),
+        }));
+      },
+      addAllocation: ({ name, district, description, percent, icon, tone }) => {
+        const newAlloc: BudgetAllocation = {
+          id: `pos-${Date.now()}`,
+          name,
+          district,
+          description,
+          percent,
+          icon,
+          tone,
+        };
+        setState((prev) => ({
+          ...prev,
+          allocations: [...prev.allocations, newAlloc],
+        }));
+      },
+      updateAllocation: (id, { name, district, description, percent, icon, tone }) => {
+        setState((prev) => ({
+          ...prev,
+          allocations: prev.allocations.map((a) =>
+            a.id === id ? { ...a, name, district, description, percent, icon, tone } : a
+          ),
+        }));
+      },
+      deleteAllocation: (id) => {
+        setState((prev) => ({
+          ...prev,
+          allocations: prev.allocations.filter((a) => a.id !== id),
         }));
       },
       markNotifRead: (notifId) => {
@@ -884,6 +1025,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setState((prev) => ({
           ...prev,
           notifications: prev.notifications.map((n) => ({ ...n, unread: false })),
+        }));
+      },
+      deleteNotif: (notifId) => {
+        setState((prev) => ({
+          ...prev,
+          notifications: prev.notifications.filter((n) => n.id !== notifId),
+        }));
+      },
+      clearAllNotifs: () => {
+        setState((prev) => ({
+          ...prev,
+          notifications: [],
         }));
       },
       updateSettings: (patch) => {
